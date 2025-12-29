@@ -5,9 +5,12 @@ import { Router, Request, Response } from "express";
 import prisma from "../lib/prisma.js";
 import jwt from "jsonwebtoken";
 import passport from "../lib/passport.js";
-
+import crypto from "crypto";
 const router = Router();
 
+function hashToken(token: string) {
+    return crypto.createHash("sha256").update(token).digest("hex");
+}
 // --- Helper functions ---
 const createAccessToken = (userId: string) => {
     return jwt.sign({ userId }, process.env.JWT_ACCESS_SECRET!, { expiresIn: "15m" });
@@ -18,7 +21,7 @@ const createRefreshToken = (userId: string) => {
 };
 
 router.get("/success", (_req: Request, res: Response) => {
-  res.send(`
+    res.send(`
     <h2>Login successful!</h2>
     <p>You can now return to your computer to complete QR login.</p>
   `);
@@ -49,15 +52,15 @@ router.get("/qr", async (req: Request, res: Response) => {
 });
 
 
-router.get("/qr/approve", (req: Request, res: Response, next) => {
+router.get("/qr/approve", (req, res, next) => {
     const sessionId = req.query.session as string;
     if (!sessionId) return res.status(400).send("Session ID missing");
 
-    // Store sessionId in express session to use after OAuth
-    req.session!.qrSessionId = sessionId;
-
-    // Redirect to Google OAuth
-    passport.authenticate("google", { scope: ["profile", "email"] })(req, res, next);
+    // Pass sessionId as state in OAuth
+    passport.authenticate("google", {
+        scope: ["profile", "email"],
+        state: sessionId, // <-- this will be sent back in callback
+    })(req, res, next);
 });
 
 // --- Approve QR session ---
@@ -100,7 +103,7 @@ router.get("/qr/status/:id", async (req: Request, res: Response) => {
 
         await prisma.refreshToken.create({
             data: {
-                token: refreshToken,
+                tokenHash: hashToken(refreshToken),
                 userId: session.userId!,
             },
         });
@@ -122,7 +125,12 @@ router.post("/refresh", async (req: Request, res: Response) => {
     try {
         const { refreshToken } = req.body as { refreshToken: string };
 
-        const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
+        const hashed = hashToken(refreshToken);
+
+        const stored = await prisma.refreshToken.findUnique({
+            where: { tokenHash: hashed },
+        });
+
         if (!stored || stored.revoked) return res.sendStatus(401);
 
         const payload = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET!) as { userId: string };
@@ -141,17 +149,22 @@ router.get(
     "/google/callback",
     passport.authenticate("google", { failureRedirect: "/auth/failure" }),
     async (req: Request, res: Response) => {
-        const user = req.user as any; // logged in user from Google
-        const sessionId = req.session!.qrSessionId;
+        const user = req.user as any;
+        const sessionId = req.query.state as string; // <-- get sessionId from state
+
+        console.log("sessionId from state:", sessionId);
 
         if (sessionId) {
-            await prisma.qRSession.update({
+            const qrSession = await prisma.qRSession.update({
                 where: { id: sessionId },
                 data: { status: "APPROVED", userId: user.id },
             });
         }
 
-        res.redirect("/auth/success"); // redirect to a success page
+        res.send(`
+      <h2>Login successful!</h2>
+      <p>You can now go back to your computer. ✅</p>
+    `);
     }
 );
 
@@ -168,22 +181,27 @@ router.get("/qr/status/:id", async (req: Request, res: Response) => {
     });
 
     if (!session) return res.sendStatus(404);
-    if (session.status !== "APPROVED") return res.json({ status: session.status });
 
-    // create JWT tokens
-    const accessToken = createAccessToken(session.userId!);
-    const refreshToken = createRefreshToken(session.userId!);
+    if (session.status === "APPROVED" && session.user) {
+        const accessToken = createAccessToken(session.userId!);
+        const refreshToken = createRefreshToken(session.userId!);
 
-    await prisma.refreshToken.create({
-        data: { token: refreshToken, userId: session.userId! },
-    });
+        await prisma.refreshToken.create({
+            data: { token: refreshToken, userId: session.userId! },
+        });
 
-    res.json({
-        status: "APPROVED",
-        accessToken,
-        refreshToken,
-        user: session.user,
-    });
+        return res.json({
+            status: "APPROVED",
+            accessToken,
+            refreshToken,
+            user: {
+                name: session.user.name,
+                email: session.user.email,
+            },
+        });
+    }
+
+    res.json({ status: session.status });
 });
 
 // --- Get user profile (requires access token) ---

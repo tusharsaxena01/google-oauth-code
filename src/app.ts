@@ -9,9 +9,14 @@ const app = express();
 app.use(express.json());
 app.use(
     session({
-        secret: process.env.SESSION_SECRET || "keyboard cat",
+        secret: process.env.SESSION_SECRET || "keyboard-cat",
         resave: false,
         saveUninitialized: false,
+        cookie: {
+            secure: false, // true if using HTTPS
+            httpOnly: true,
+            maxAge: 1000 * 60 * 5, // 5 minutes
+        },
     })
 );
 

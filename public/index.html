@@ -1,7 +1,8 @@
 <img id="qr" />
-<p id="status">Waiting...</p>
+<p id="status">Waiting for authentication...</p>
+
 <div id="profile" style="display:none;">
-    <h3>Profile Info</h3>
+    <h3>Authenticated User</h3>
     <p id="name"></p>
     <p id="email"></p>
     <button id="logout">Logout</button>
@@ -9,33 +10,43 @@
 
 <script>
     async function init() {
+        // 1️⃣ Fetch QR
         const res = await fetch("/auth/qr");
         const { sessionId, qrImage } = await res.json();
+
         document.getElementById("qr").src = qrImage;
 
+        // 2️⃣ Poll for authentication
         const poll = setInterval(async () => {
             const r = await fetch(`/auth/qr/status/${sessionId}`);
             const data = await r.json();
+
             if (data.status === "APPROVED") {
-                localStorage.setItem("access", data.accessToken);
                 clearInterval(poll);
-                document.getElementById("status").innerText = "Logged in!";
+                localStorage.setItem("access", data.accessToken);
                 showProfile(data.user);
             }
         }, 2000);
     }
 
     function showProfile(user) {
+        document.getElementById("qr").style.display = "none";
+        document.getElementById("status").style.display = "none";
+
         document.getElementById("profile").style.display = "block";
         document.getElementById("name").innerText = "Name: " + user.name;
         document.getElementById("email").innerText = "Email: " + user.email;
 
         document.getElementById("logout").onclick = async () => {
             const token = localStorage.getItem("access");
+
             await fetch("/auth/logout", {
                 method: "POST",
-                headers: { Authorization: "Bearer " + token },
+                headers: {
+                    Authorization: "Bearer " + token,
+                },
             });
+
             localStorage.removeItem("access");
             location.reload();
         };
