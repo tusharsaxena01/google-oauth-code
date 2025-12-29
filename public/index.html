@@ -1,0 +1,45 @@
+<img id="qr" />
+<p id="status">Waiting...</p>
+<div id="profile" style="display:none;">
+    <h3>Profile Info</h3>
+    <p id="name"></p>
+    <p id="email"></p>
+    <button id="logout">Logout</button>
+</div>
+
+<script>
+    async function init() {
+        const res = await fetch("/auth/qr");
+        const { sessionId, qrImage } = await res.json();
+        document.getElementById("qr").src = qrImage;
+
+        const poll = setInterval(async () => {
+            const r = await fetch(`/auth/qr/status/${sessionId}`);
+            const data = await r.json();
+            if (data.status === "APPROVED") {
+                localStorage.setItem("access", data.accessToken);
+                clearInterval(poll);
+                document.getElementById("status").innerText = "Logged in!";
+                showProfile(data.user);
+            }
+        }, 2000);
+    }
+
+    function showProfile(user) {
+        document.getElementById("profile").style.display = "block";
+        document.getElementById("name").innerText = "Name: " + user.name;
+        document.getElementById("email").innerText = "Email: " + user.email;
+
+        document.getElementById("logout").onclick = async () => {
+            const token = localStorage.getItem("access");
+            await fetch("/auth/logout", {
+                method: "POST",
+                headers: { Authorization: "Bearer " + token },
+            });
+            localStorage.removeItem("access");
+            location.reload();
+        };
+    }
+
+    init();
+</script>
