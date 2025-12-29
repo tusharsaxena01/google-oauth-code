@@ -5,6 +5,8 @@
     <h3>Authenticated User</h3>
     <p id="name"></p>
     <p id="email"></p>
+    <p id="provider"></p>
+    <p id="accessToken"></p>
     <button id="logout">Logout</button>
 </div>
 
@@ -36,6 +38,8 @@
         document.getElementById("profile").style.display = "block";
         document.getElementById("name").innerText = "Name: " + user.name;
         document.getElementById("email").innerText = "Email: " + user.email;
+        document.getElementById("provider").innerText = "Provider: " + user.provider;
+        document.getElementById("accessToken").innerText = "Access Token: " + localStorage.getItem("access");
 
         document.getElementById("logout").onclick = async () => {
             const token = localStorage.getItem("access");

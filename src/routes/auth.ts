@@ -145,63 +145,100 @@ router.post("/refresh", async (req: Request, res: Response) => {
 
 
 // OAuth callback
-router.get(
-    "/google/callback",
-    passport.authenticate("google", { failureRedirect: "/auth/failure" }),
-    async (req: Request, res: Response) => {
-        const user = req.user as any;
-        const sessionId = req.query.state as string; // <-- get sessionId from state
+router.get("/google/callback", (req: Request, res: Response, next) => {
+    passport.authenticate(
+        "google",
+        { session: false },
+        async (err, user, info) => {
+            // ❌ OAuth error (Google / Passport failure)
+            if (err) {
+                console.error("OAuth error:", err);
+                return res.status(500).send("Authentication failed. Please try again.");
+            }
 
-        console.log("sessionId from state:", sessionId);
+            // ❌ User denied access or invalid login
+            if (!user) {
+                console.warn("OAuth failed:", info);
+                return res.status(401).send("Authentication was cancelled or failed.");
+            }
 
-        if (sessionId) {
-            const qrSession = await prisma.qRSession.update({
-                where: { id: sessionId },
-                data: { status: "APPROVED", userId: user.id },
-            });
+            try {
+                const sessionId = req.query.state as string;
+
+                if (!sessionId) {
+                    return res.status(400).send("Invalid QR session.");
+                }
+
+                await prisma.qRSession.update({
+                    where: { id: sessionId },
+                    data: {
+                        status: "APPROVED",
+                        userId: user.id,
+                    },
+                });
+
+                return res.send(`
+          <h2>Login successful!</h2>
+          <p>You can now return to your computer. ✅</p>
+        `);
+            } catch (dbErr) {
+                console.error("DB error:", dbErr);
+                return res.status(500).send("Failed to approve login.");
+            }
         }
-
-        res.send(`
-      <h2>Login successful!</h2>
-      <p>You can now go back to your computer. ✅</p>
-    `);
-    }
-);
-
-router.get("/failure", (req: Request, res: Response) => {
-    res.send("Failed to authenticate.");
+    )(req, res, next);
 });
 
+router.get("/failure", (_req, res) => {
+    res.status(401).send(`
+    <h2>Authentication failed</h2>
+    <p>Please retry scanning the QR code.</p>
+  `);
+});
 
 // --- QR session status (polled by desktop) ---
-router.get("/qr/status/:id", async (req: Request, res: Response) => {
-    const session = await prisma.qRSession.findUnique({
-        where: { id: req.params.id },
-        include: { user: true },
-    });
 
-    if (!session) return res.sendStatus(404);
+router.get("/qr/status/:id", async (req, res) => {
+    try {
+        const session = await prisma.qRSession.findUnique({
+            where: { id: req.params.id },
+            include: { user: true },
+        });
 
-    if (session.status === "APPROVED" && session.user) {
+        if (!session) {
+            return res.status(404).json({ status: "INVALID" });
+        }
+
+        if (session.expiresAt < new Date()) {
+            return res.json({ status: "EXPIRED" });
+        }
+
+        if (session.status !== "APPROVED") {
+            return res.json({ status: session.status });
+        }
+
         const accessToken = createAccessToken(session.userId!);
         const refreshToken = createRefreshToken(session.userId!);
 
         await prisma.refreshToken.create({
-            data: { token: refreshToken, userId: session.userId! },
-        });
-
-        return res.json({
-            status: "APPROVED",
-            accessToken,
-            refreshToken,
-            user: {
-                name: session.user.name,
-                email: session.user.email,
+            data: {
+                tokenHash: hashToken(refreshToken),
+                userId: session.userId!,
             },
         });
-    }
 
-    res.json({ status: session.status });
+        res.json({
+            status: "APPROVED",
+            accessToken,
+            user: {
+                name: session.user?.name,
+                email: session.user?.email,
+            },
+        });
+    } catch (err) {
+        console.error("Status poll error:", err);
+        res.status(500).json({ status: "ERROR" });
+    }
 });
 
 // --- Get user profile (requires access token) ---
@@ -222,22 +259,24 @@ router.get("/me", async (req: Request, res: Response) => {
 });
 
 // --- Logout route ---
-router.post("/logout", async (req: Request, res: Response) => {
+router.post("/logout", async (req, res) => {
+    console.log("logout hit")
     try {
-        const authHeader = req.headers.authorization;
-        if (!authHeader) return res.sendStatus(401);
+        const auth = req.headers.authorization;
+        if (!auth) return res.sendStatus(401);
 
-        const token = authHeader.split(" ")[1];
+        const token = auth.split(" ")[1];
         await prisma.refreshToken.updateMany({
-            where: { token },
+            where: { tokenHash: hashToken(token) },
             data: { revoked: true },
         });
 
         res.json({ success: true });
-    } catch (err) {
-        res.sendStatus(500);
+    } catch {
+        res.status(500).json({ error: "Logout failed" });
     }
 });
+
 
 
 export default router;
