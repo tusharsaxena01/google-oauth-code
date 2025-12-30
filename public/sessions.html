@@ -303,6 +303,94 @@
             border-left: 4px solid #ffd33d;
         }
 
+        .warning-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .warning-card {
+            background: white;
+            border-radius: 12px;
+            padding: 40px;
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .warning-icon {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 24px;
+            background: #ffeef0;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+        }
+
+        .warning-card h2 {
+            color: #24292e;
+            font-size: 24px;
+            margin-bottom: 16px;
+            font-weight: 600;
+        }
+
+        .warning-card p {
+            color: #586069;
+            font-size: 16px;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+
+        .countdown-timer {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: #f6f8fa;
+            border: 3px solid #d73a49;
+            font-size: 28px;
+            font-weight: 700;
+            color: #d73a49;
+            margin: 16px auto;
+        }
+
         @media (max-width: 768px) {
             .actions {
                 flex-direction: column;
@@ -316,6 +404,18 @@
             .session-meta {
                 flex-direction: column;
                 gap: 8px;
+            }
+
+            .warning-card {
+                padding: 32px 24px;
+            }
+
+            .warning-card h2 {
+                font-size: 20px;
+            }
+
+            .warning-card p {
+                font-size: 14px;
             }
         }
     </style>
@@ -403,8 +503,17 @@
 
             socket.on('session:revoked', (data) => {
                 console.log('Session revoked:', data);
-                showNotification('A session was revoked', 'warning');
-                loadSessions(); // Reload sessions
+
+                // Check if the current session was revoked
+                const currentSessionId = localStorage.getItem('currentSessionId');
+
+                // If this is the current session being revoked, show warning and redirect
+                if (data.sessionId === currentSessionId || data.sessionId === 'all') {
+                    showSessionRevokedWarning();
+                } else {
+                    showNotification('A session was revoked', 'warning');
+                    loadSessions(); // Reload sessions
+                }
             });
 
             socket.on('token:refreshed', (data) => {
@@ -421,6 +530,47 @@
             setTimeout(() => {
                 notification.remove();
             }, 3000);
+        }
+
+        function showSessionRevokedWarning() {
+            // Disconnect WebSocket
+            if (socket) socket.disconnect();
+
+            // Create warning overlay
+            const overlay = document.createElement('div');
+            overlay.className = 'warning-overlay';
+            overlay.innerHTML = `
+                <div class="warning-card">
+                    <div class="warning-icon">⚠️</div>
+                    <h2>Session Revoked</h2>
+                    <p>Your session has been revoked from another device. You will be redirected to the homepage in:</p>
+                    <div class="countdown-timer" id="countdown">5</div>
+                    <p style="margin-top: 24px; font-size: 14px; color: #959da5;">
+                        Please log in again to continue.
+                    </p>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+
+            // Countdown timer
+            let seconds = 5;
+            const countdownElement = document.getElementById('countdown');
+
+            const countdownInterval = setInterval(() => {
+                seconds--;
+                if (countdownElement) {
+                    countdownElement.textContent = seconds;
+                }
+
+                if (seconds <= 0) {
+                    clearInterval(countdownInterval);
+                    // Clean up and redirect
+                    localStorage.removeItem('accessToken');
+                    localStorage.removeItem('refreshToken');
+                    localStorage.removeItem('currentSessionId');
+                    window.location.href = '/';
+                }
+            }, 1000);
         }
 
         async function loadUserInfo() {
@@ -487,6 +637,12 @@
                     </div>
                 `;
                 return;
+            }
+
+            // Store the current session ID for revocation detection
+            const currentSession = sessions.find(s => s.isCurrent);
+            if (currentSession) {
+                localStorage.setItem('currentSessionId', currentSession.id);
             }
 
             const sessionsHTML = sessions.map(session => {
