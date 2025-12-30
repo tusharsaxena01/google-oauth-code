@@ -9,31 +9,33 @@ passport.use(
             clientID: process.env.GOOGLE_CLIENT_ID!,
             clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
             callbackURL: `${process.env.BASE_URL}/auth/google/callback`,
+            passReqToCallback: true,
         },
-        async (_accessToken, _refreshToken, profile, done) => {
+        async (_req, _accessToken, _refreshToken, profile, done) => {
             try {
-                // Find or create user
                 let user = await prisma.user.findUnique({
                     where: {
-                        provider_providerId: {  // composite unique constraint
+                        provider_providerId: {
                             provider: "google",
                             providerId: profile.id,
                         },
                     },
                 });
+
                 if (!user) {
                     user = await prisma.user.create({
                         data: {
                             name: profile.displayName || "Unknown",
                             email: profile.emails?.[0]?.value || "",
-                            provider: 'google',
-                            providerId: profile.id
+                            provider: "google",
+                            providerId: profile.id,
                         },
                     });
                 }
-                done(null, user);
+
+                return done(null, user);
             } catch (err) {
-                done(err as any, null);
+                return done(err as any, null);
             }
         }
     )

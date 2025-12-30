@@ -1,60 +1,222 @@
-<img id="qr" />
-<p id="status">Waiting for authentication...</p>
+<!DOCTYPE html>
+<html lang="en">
 
-<div id="profile" style="display:none;">
-    <h3>Authenticated User</h3>
-    <p id="name"></p>
-    <p id="email"></p>
-    <p id="provider"></p>
-    <p id="accessToken"></p>
-    <button id="logout">Logout</button>
-</div>
+<head>
+    <meta charset="UTF-8" />
+    <title>QR / Device OAuth Login</title>
 
-<script>
-    async function init() {
-        // 1️⃣ Fetch QR
-        const res = await fetch("/auth/qr");
-        const { sessionId, qrImage } = await res.json();
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+            text-align: center;
+        }
 
-        document.getElementById("qr").src = qrImage;
+        #qr {
+            width: 240px;
+            margin: 20px auto;
+        }
 
-        // 2️⃣ Poll for authentication
-        const poll = setInterval(async () => {
-            const r = await fetch(`/auth/qr/status/${sessionId}`);
-            const data = await r.json();
+        #profile {
+            margin-top: 20px;
+            border: 1px solid #ccc;
+            padding: 20px;
+            display: none;
+        }
 
-            if (data.status === "APPROVED") {
-                clearInterval(poll);
-                localStorage.setItem("access", data.accessToken);
-                showProfile(data.user);
+        code {
+            background: #f4f4f4;
+            padding: 6px 10px;
+            display: inline-block;
+            word-break: break-all;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Login</h2>
+
+    <!-- QR LOGIN -->
+    <img id="qr" />
+    <p id="status">Waiting for authentication…</p>
+
+    <!-- DEVICE CODE -->
+    <div id="device" style="display:none;">
+        <p>Or activate using another device:</p>
+        <p>
+            Visit <b>/device</b><br />
+            Enter code: <code id="userCode"></code>
+        </p>
+    </div>
+
+    <!-- PROFILE -->
+    <div id="profile">
+        <h3>Authenticated User</h3>
+        <p id="name">Name: -</p>
+        <p id="email">Email: -</p>
+        <p id="provider">Provider: -</p>
+
+        <p><b>Access Token</b></p>
+        <code id="accessToken"></code>
+
+        <br /><br />
+        <button id="logout">Logout</button>
+    </div>
+
+    <script>
+        let qrPollTimer = null;
+        let devicePollTimer = null;
+        let loginMode = null; // "qr" | "device"
+
+        /* ---------------------------
+           INITIALIZATION
+        ---------------------------- */
+
+        async function init() {
+            if (localStorage.getItem("access")) {
+                return fetchProfile();
             }
-        }, 2000);
-    }
 
-    function showProfile(user) {
-        document.getElementById("qr").style.display = "none";
-        document.getElementById("status").style.display = "none";
+            await startQrLogin();
+            await startDeviceLogin();
+        }
 
-        document.getElementById("profile").style.display = "block";
-        document.getElementById("name").innerText = "Name: " + user.name;
-        document.getElementById("email").innerText = "Email: " + user.email;
-        document.getElementById("provider").innerText = "Provider: " + user.provider;
-        document.getElementById("accessToken").innerText = "Access Token: " + localStorage.getItem("access");
+        /* ---------------------------
+           QR LOGIN
+        ---------------------------- */
 
-        document.getElementById("logout").onclick = async () => {
+        async function startQrLogin() {
+            loginMode = "qr";
+
+            const res = await fetch("/auth/qr");
+            const { sessionId, qrImage } = await res.json();
+
+            document.getElementById("qr").src = qrImage;
+
+            qrPollTimer = setInterval(() => pollQr(sessionId), 2000);
+        }
+
+        async function pollQr(sessionId) {
+            const res = await fetch(`/auth/qr/status/${sessionId}`);
+            const data = await res.json();
+
+            if (data.status !== "APPROVED") return;
+
+            stopQrPolling();
+            loginMode = null;
+
+            localStorage.setItem("access", data.accessToken);
+            showProfile(data.user);
+        }
+
+        function stopQrPolling() {
+            if (qrPollTimer) {
+                clearInterval(qrPollTimer);
+                qrPollTimer = null;
+            }
+        }
+
+        /* ---------------------------
+           DEVICE CODE LOGIN
+        ---------------------------- */
+
+        async function startDeviceLogin() {
+            const res = await fetch("/oauth/device/code", { method: "POST" });
+            const data = await res.json();
+
+            document.getElementById("device").style.display = "block";
+            document.getElementById("userCode").innerText = data.user_code;
+
+            devicePollTimer = setInterval(
+                () => pollDeviceToken(data.device_code),
+                data.interval * 1000
+            );
+        }
+
+        async function pollDeviceToken(deviceCode) {
+            const res = await fetch("/oauth/token", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ device_code: deviceCode }),
+            });
+
+            if (res.status !== 200) return;
+
+            const data = await res.json();
+            if (!data.access_token) return;
+
+            stopDevicePolling();
+            stopQrPolling();
+            loginMode = null;
+
+            localStorage.setItem("access", data.access_token);
+            fetchProfile();
+        }
+
+        function stopDevicePolling() {
+            if (devicePollTimer) {
+                clearInterval(devicePollTimer);
+                devicePollTimer = null;
+            }
+        }
+
+        /* ---------------------------
+           PROFILE
+        ---------------------------- */
+
+        async function fetchProfile() {
+            const token = localStorage.getItem("access");
+            if (!token) return init();
+
+            const res = await fetch("/auth/me", {
+                headers: { Authorization: "Bearer " + token },
+            });
+
+            if (res.status !== 200) {
+                localStorage.removeItem("access");
+                return location.reload();
+            }
+
+            const { user } = await res.json();
+            showProfile(user);
+        }
+
+        function showProfile(user) {
+            document.getElementById("qr").style.display = "none";
+            document.getElementById("status").style.display = "none";
+            document.getElementById("device").style.display = "none";
+
+            document.getElementById("profile").style.display = "block";
+            document.getElementById("name").innerText = "Name: " + (user.name || "-");
+            document.getElementById("email").innerText = "Email: " + (user.email || "-");
+            document.getElementById("provider").innerText = "Provider: " + (user.provider || "-");
+            document.getElementById("accessToken").innerText = localStorage.getItem("access");
+
+            document.getElementById("logout").onclick = logout;
+        }
+
+        /* ---------------------------
+           LOGOUT
+        ---------------------------- */
+
+        async function logout() {
             const token = localStorage.getItem("access");
 
             await fetch("/auth/logout", {
                 method: "POST",
-                headers: {
-                    Authorization: "Bearer " + token,
-                },
+                headers: { Authorization: "Bearer " + token },
             });
 
             localStorage.removeItem("access");
             location.reload();
-        };
-    }
+        }
 
-    init();
-</script>
+        /* ---------------------------
+           BOOT
+        ---------------------------- */
+
+        init();
+    </script>
+</body>
+
+</html>

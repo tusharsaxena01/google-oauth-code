@@ -3,10 +3,13 @@ import express from "express";
 import session from "express-session";
 import passport from "./lib/passport.js";
 import authRouter from "./routes/auth.js";
+import oAuthRouter from './routes/oauth.js';
+import deviceRouter from './routes/device.js';
 
 const app = express();
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 app.use(
     session({
         secret: process.env.SESSION_SECRET || "keyboard-cat",
@@ -20,10 +23,13 @@ app.use(
     })
 );
 
+app.use(express.static("public"));
+app.use(deviceRouter);
+app.use('/oauth', oAuthRouter);
+
+app.use("/auth", authRouter);
 app.use(passport.initialize());
 app.use(passport.session());
 
-app.use(express.static("public"));
-app.use("/auth", authRouter);
 
 export default app;
