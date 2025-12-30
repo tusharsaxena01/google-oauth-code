@@ -29,39 +29,35 @@ router.post("/device/code", async (req: Request, res: Response) => {
 });
 
 router.post("/token", async (req, res) => {
-  const { device_code } = req.body;
+    const { device_code } = req.body;
 
-  console.log("device_code", device_code);
+    const record = await prisma.deviceAuthorization.findUnique({
+        where: { deviceCode: device_code },
+    });
 
-  const record = await prisma.deviceAuthorization.findUnique({
-    where: { deviceCode: device_code },
-  });
+    if (!record) {
+        return res.status(400).json({ error: "invalid_device_code" });
+    }
 
-  console.log("record>>>",record);
+    if (record.expiresAt < new Date()) {
+        return res.status(400).json({ error: "expired_token" });
+    }
 
-  if (!record) {
-    return res.status(400).json({ error: "invalid_device_code" });
-  }
+    if (record.status === "PENDING") {
+        return res.status(428).json({ error: "authorization_pending" });
+    }
 
-  if (record.expiresAt < new Date()) {
-    return res.status(400).json({ error: "expired_token" });
-  }
+    if (record.status !== "APPROVED") {
+        return res.status(400).json({ error: "access_denied" });
+    }
 
-  if (record.status === "PENDING") {
-    return res.status(428).json({ error: "authorization_pending" });
-  }
+    const accessToken = createAccessToken(record.userId!, record!.id);
 
-  if (record.status !== "APPROVED") {
-    return res.status(400).json({ error: "access_denied" });
-  }
-
-  const accessToken = createAccessToken(record.userId!, record!.id);
-
-  res.json({
-    access_token: accessToken,
-    token_type: "Bearer",
-    expires_in: 900,
-  });
+    res.json({
+        access_token: accessToken,
+        token_type: "Bearer",
+        expires_in: 900,
+    });
 });
 
 
