@@ -1,222 +1,338 @@
-<!-- public/index.html -->
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8" />
-    <title>QR / Device OAuth Login</title>
-
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Authentication - Secure Login</title>
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            padding: 40px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f8f9fa;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 450px;
+            width: 100%;
+        }
+
+        .card {
+            background: white;
+            padding: 32px;
+            border-radius: 8px;
+            border: 1px solid #e1e4e8;
             text-align: center;
         }
 
-        #qr {
-            width: 240px;
-            margin: 20px auto;
+        .logo {
+            font-size: 48px;
+            margin-bottom: 16px;
         }
 
-        #profile {
-            margin-top: 20px;
-            border: 1px solid #ccc;
-            padding: 20px;
-            display: none;
+        h1 {
+            color: #24292e;
+            font-size: 24px;
+            margin-bottom: 8px;
         }
 
-        code {
-            background: #f4f4f4;
-            padding: 6px 10px;
+        p {
+            color: #586069;
+            margin-bottom: 24px;
+            line-height: 1.5;
+        }
+
+        .qr-container {
+            background: #f6f8fa;
+            padding: 24px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+
+        #qrImage {
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+        }
+
+        .status {
+            padding: 10px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .status.pending {
+            background: #fff8e1;
+            color: #f57c00;
+            border: 1px solid #ffd54f;
+        }
+
+        .status.approved {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #81c784;
+        }
+
+        .status.expired {
+            background: #ffeef0;
+            color: #86181d;
+            border: 1px solid #f97583;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-bottom: 8px;
+        }
+
+        .btn-primary {
+            background: #0366d6;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0256c7;
+        }
+
+        .btn-secondary {
+            background: #fafbfc;
+            color: #24292e;
+            border: 1px solid #e1e4e8;
+        }
+
+        .btn-secondary:hover {
+            background: #f3f4f6;
+        }
+
+        .loading {
             display: inline-block;
-            word-break: break-all;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            margin: 24px 0;
+            color: #d1d5da;
+        }
+
+        .divider::before,
+        .divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: #e1e4e8;
+        }
+
+        .divider span {
+            padding: 0 12px;
+            font-size: 13px;
+        }
+
+        .features {
+            display: grid;
+            gap: 12px;
+            margin-top: 24px;
+            text-align: left;
+        }
+
+        .feature {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            border: 1px solid #e1e4e8;
+        }
+
+        .feature-icon {
+            font-size: 20px;
+        }
+
+        .feature-text {
+            flex: 1;
+        }
+
+        .feature-text h3 {
+            font-size: 13px;
+            color: #24292e;
+            margin-bottom: 2px;
+            font-weight: 600;
+        }
+
+        .feature-text p {
+            font-size: 12px;
+            color: #586069;
+            margin: 0;
+        }
+
+        @media (max-width: 480px) {
+            .card {
+                padding: 24px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
         }
     </style>
 </head>
 
 <body>
-    <h2>Login</h2>
+    <div class="container">
+        <div class="card">
+            <div class="logo">🔐</div>
+            <h1>QR Authentication</h1>
+            <p>Scan the QR code with your mobile device to login securely</p>
 
-    <!-- QR LOGIN -->
-    <img id="qr" />
-    <p id="status">Waiting for authentication…</p>
+            <div id="content">
+                <button class="btn btn-primary" onclick="generateQR()">
+                    Generate QR Code
+                </button>
+            </div>
 
-    <!-- DEVICE CODE -->
-    <div id="device" style="display:none;">
-        <p>Or activate using another device:</p>
-        <p>
-            Visit <b>/device</b><br />
-            Enter code: <code id="userCode"></code>
-        </p>
-    </div>
+            <div class="divider">
+                <span>or</span>
+            </div>
 
-    <!-- PROFILE -->
-    <div id="profile">
-        <h3>Authenticated User</h3>
-        <p id="name">Name: -</p>
-        <p id="email">Email: -</p>
-        <p id="provider">Provider: -</p>
+            <button class="btn btn-secondary" onclick="window.location.href='/device-code.html'">
+                📱 Use Device Code
+            </button>
 
-        <p><b>Access Token</b></p>
-        <code id="accessToken"></code>
-
-        <br /><br />
-        <button id="logout">Logout</button>
+            <div class="features">
+                <div class="feature">
+                    <div class="feature-icon">⚡</div>
+                    <div class="feature-text">
+                        <h3>Fast & Secure</h3>
+                        <p>Login in seconds with QR code scanning</p>
+                    </div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">🔒</div>
+                    <div class="feature-text">
+                        <h3>Session Management</h3>
+                        <p>Control all your active devices</p>
+                    </div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">🔄</div>
+                    <div class="feature-text">
+                        <h3>Auto-Refresh Tokens</h3>
+                        <p>Stay logged in securely</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
-        let qrPollTimer = null;
-        let devicePollTimer = null;
-        let loginMode = null; // "qr" | "device"
+        const API_BASE = 'http://localhost:3000';
+        let sessionId = null;
+        let pollInterval = null;
 
-        /* ---------------------------
-           INITIALIZATION
-        ---------------------------- */
+        async function generateQR() {
+            const content = document.getElementById('content');
+            content.innerHTML = '<div class="loading"></div>';
 
-        async function init() {
-            if (localStorage.getItem("access")) {
-                return fetchProfile();
-            }
+            try {
+                const response = await fetch(`${API_BASE}/auth/qr`);
+                const data = await response.json();
 
-            await startQrLogin();
-            await startDeviceLogin();
-        }
+                sessionId = data.sessionId;
 
-        /* ---------------------------
-           QR LOGIN
-        ---------------------------- */
+                content.innerHTML = `
+                    <div class="qr-container">
+                        <img id="qrImage" src="${data.qrImage}" alt="QR Code">
+                    </div>
+                    <div class="status pending">⏳ Waiting for approval...</div>
+                    <button class="btn btn-secondary" onclick="generateQR()">
+                        🔄 Generate New Code
+                    </button>
+                `;
 
-        async function startQrLogin() {
-            loginMode = "qr";
-
-            const res = await fetch("/auth/qr");
-            const { sessionId, qrImage } = await res.json();
-
-            document.getElementById("qr").src = qrImage;
-
-            qrPollTimer = setInterval(() => pollQr(sessionId), 2000);
-        }
-
-        async function pollQr(sessionId) {
-            const res = await fetch(`/auth/qr/status/${sessionId}`);
-            const data = await res.json();
-
-            if (data.status !== "APPROVED") return;
-
-            stopQrPolling();
-            loginMode = null;
-
-            localStorage.setItem("access", data.accessToken);
-            showProfile(data.user);
-        }
-
-        function stopQrPolling() {
-            if (qrPollTimer) {
-                clearInterval(qrPollTimer);
-                qrPollTimer = null;
+                startPolling();
+            } catch (error) {
+                content.innerHTML = `
+                    <div class="status expired">❌ Error: ${error.message}</div>
+                    <button class="btn btn-primary" onclick="generateQR()">
+                        Try Again
+                    </button>
+                `;
             }
         }
 
-        /* ---------------------------
-           DEVICE CODE LOGIN
-        ---------------------------- */
+        function startPolling() {
+            if (pollInterval) clearInterval(pollInterval);
 
-        async function startDeviceLogin() {
-            const res = await fetch("/oauth/device/code", { method: "POST" });
-            const data = await res.json();
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`${API_BASE}/auth/qr/status/${sessionId}`);
+                    const data = await response.json();
 
-            document.getElementById("device").style.display = "block";
-            document.getElementById("userCode").innerText = data.user_code;
+                    if (data.status === 'APPROVED') {
+                        clearInterval(pollInterval);
 
-            devicePollTimer = setInterval(
-                () => pollDeviceToken(data.device_code),
-                data.interval * 1000
-            );
+                        localStorage.setItem('accessToken', data.accessToken);
+                        if (data.refreshToken) {
+                            localStorage.setItem('refreshToken', data.refreshToken);
+                        }
+
+                        document.getElementById('content').innerHTML = `
+                            <div class="status approved">✅ Login successful!</div>
+                            <p>Redirecting to session management...</p>
+                        `;
+
+                        setTimeout(() => {
+                            window.location.href = '/sessions.html';
+                        }, 1500);
+                    } else if (data.status === 'EXPIRED') {
+                        clearInterval(pollInterval);
+                        document.getElementById('content').innerHTML = `
+                            <div class="status expired">⏰ QR code expired</div>
+                            <button class="btn btn-primary" onclick="generateQR()">
+                                Generate New Code
+                            </button>
+                        `;
+                    }
+                } catch (error) {
+                    console.error('Polling error:', error);
+                }
+            }, 2000);
         }
 
-        async function pollDeviceToken(deviceCode) {
-            const res = await fetch("/oauth/token", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ device_code: deviceCode }),
-            });
-
-            if (res.status !== 200) return;
-
-            const data = await res.json();
-            if (!data.access_token) return;
-
-            stopDevicePolling();
-            stopQrPolling();
-            loginMode = null;
-
-            localStorage.setItem("access", data.access_token);
-            fetchProfile();
+        if (localStorage.getItem('accessToken')) {
+            window.location.href = '/sessions.html';
         }
-
-        function stopDevicePolling() {
-            if (devicePollTimer) {
-                clearInterval(devicePollTimer);
-                devicePollTimer = null;
-            }
-        }
-
-        /* ---------------------------
-           PROFILE
-        ---------------------------- */
-
-        async function fetchProfile() {
-            const token = localStorage.getItem("access");
-            if (!token) return init();
-
-            const res = await fetch("/auth/me", {
-                headers: { Authorization: "Bearer " + token },
-            });
-
-            if (res.status !== 200) {
-                localStorage.removeItem("access");
-                return location.reload();
-            }
-
-            const { user } = await res.json();
-            showProfile(user);
-        }
-
-        function showProfile(user) {
-            document.getElementById("qr").style.display = "none";
-            document.getElementById("status").style.display = "none";
-            document.getElementById("device").style.display = "none";
-
-            document.getElementById("profile").style.display = "block";
-            document.getElementById("name").innerText = "Name: " + (user.name || "-");
-            document.getElementById("email").innerText = "Email: " + (user.email || "-");
-            document.getElementById("provider").innerText = "Provider: " + (user.provider || "-");
-            document.getElementById("accessToken").innerText = localStorage.getItem("access");
-
-            document.getElementById("logout").onclick = logout;
-        }
-
-        /* ---------------------------
-           LOGOUT
-        ---------------------------- */
-
-        async function logout() {
-            const token = localStorage.getItem("access");
-
-            await fetch("/auth/logout", {
-                method: "POST",
-                headers: { Authorization: "Bearer " + token },
-            });
-
-            localStorage.removeItem("access");
-            location.reload();
-        }
-
-        /* ---------------------------
-           BOOT
-        ---------------------------- */
-
-        init();
     </script>
 </body>
 

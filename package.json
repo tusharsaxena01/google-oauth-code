@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "format": "npx prisma format",
     "prisma:studio": "prisma studio",
     "migrate": "npx prisma migrate deploy",
     "create-migration": "npx prisma migrate dev",
@@ -24,6 +25,8 @@
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "qrcode": "^1.5.4",
+    "socket.io": "^4.8.3",
+    "ua-parser-js": "^2.0.7",
     "uuid": "^9.0.1"
   },
   "devDependencies": {
@@ -37,6 +40,7 @@
     "@types/passport": "^1.0.17",
     "@types/passport-google-oauth20": "^2.0.17",
     "@types/qrcode": "^1.5.5",
+    "@types/ua-parser-js": "^0.7.39",
     "@types/uuid": "^9.0.7",
     "nodemon": "^3.0.3",
     "prisma": "^5.7.0",

@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from 'jsonwebtoken';
 import prisma from "../lib/prisma.js";
+import { generateDeviceFingerprint } from "../utils/deviceFingerprint.js";
 
 export async function requireAuth(
     req: Request,
@@ -23,6 +24,23 @@ export async function requireAuth(
             return res.status(401).json({
                 error: "Session expired. Logged in elsewhere.",
             });
+        }
+
+        // Update session activity
+        await prisma.session.update({
+            where: { id: payload.sessionId },
+            data: { lastActivityAt: new Date() },
+        });
+
+        // Optional: Strict device fingerprint validation
+        const strictMode = process.env.STRICT_DEVICE_VALIDATION === "true";
+        if (strictMode && session.deviceFingerprint) {
+            const currentFingerprint = generateDeviceFingerprint(req);
+            if (currentFingerprint !== session.deviceFingerprint) {
+                return res.status(401).json({
+                    error: "Device mismatch detected",
+                });
+            }
         }
 
         req.userId = payload.userId;

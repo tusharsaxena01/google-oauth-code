@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Session Management - QR Auth</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f8f9fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+            border: 1px solid #e1e4e8;
+            margin-bottom: 20px;
+        }
+
+        .header h1 {
+            color: #24292e;
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #586069;
+            font-size: 14px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 16px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            margin-top: 16px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #0366d6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .user-details h3 {
+            color: #24292e;
+            font-size: 14px;
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+
+        .user-details p {
+            color: #586069;
+            font-size: 13px;
+        }
+
+        .actions {
+            background: white;
+            padding: 16px;
+            border-radius: 8px;
+            border: 1px solid #e1e4e8;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: #0366d6;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0256c7;
+        }
+
+        .btn-danger {
+            background: #d73a49;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #cb2431;
+        }
+
+        .btn-secondary {
+            background: #fafbfc;
+            color: #24292e;
+            border: 1px solid #e1e4e8;
+        }
+
+        .btn-secondary:hover {
+            background: #f3f4f6;
+        }
+
+        .sessions-container {
+            display: grid;
+            gap: 16px;
+        }
+
+        .session-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #e1e4e8;
+            transition: border-color 0.2s ease;
+            position: relative;
+        }
+
+        .session-card:hover {
+            border-color: #0366d6;
+        }
+
+        .session-card.current {
+            border: 2px solid #0366d6;
+            background: #f1f8ff;
+        }
+
+        .current-badge {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: #0366d6;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .session-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .device-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 6px;
+            background: #f6f8fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+            border: 1px solid #e1e4e8;
+        }
+
+        .session-info {
+            flex: 1;
+        }
+
+        .session-info h3 {
+            color: #24292e;
+            font-size: 16px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .session-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #e1e4e8;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #586069;
+            font-size: 13px;
+        }
+
+        .meta-item svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px 20px;
+            color: #586069;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #e1e4e8;
+            border-top-color: #0366d6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .error {
+            background: #ffeef0;
+            color: #86181d;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            border: 1px solid #f97583;
+        }
+
+        .empty-state {
+            background: white;
+            padding: 40px 20px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #e1e4e8;
+        }
+
+        .empty-state svg {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            border: 1px solid #e1e4e8;
+            border-radius: 6px;
+            padding: 12px 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            max-width: 300px;
+            animation: slideIn 0.3s ease;
+            z-index: 1000;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.success {
+            border-left: 4px solid #28a745;
+        }
+
+        .notification.info {
+            border-left: 4px solid #0366d6;
+        }
+
+        .notification.warning {
+            border-left: 4px solid #ffd33d;
+        }
+
+        @media (max-width: 768px) {
+            .actions {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .session-meta {
+                flex-direction: column;
+                gap: 8px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 Session Management</h1>
+            <p>Manage your active sessions and devices</p>
+
+            <div class="user-info" id="userInfo" style="display: none;">
+                <div class="user-avatar" id="userAvatar"></div>
+                <div class="user-details">
+                    <h3 id="userName"></h3>
+                    <p id="userEmail"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-primary" onclick="loadSessions()">
+                🔄 Refresh Sessions
+            </button>
+            <button class="btn btn-danger" onclick="revokeOtherSessions()">
+                🚫 Revoke All Other Sessions
+            </button>
+            <button class="btn btn-secondary" onclick="logout()">
+                🚪 Logout Current Session
+            </button>
+        </div>
+
+        <div id="content">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Loading your sessions...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000';
+        let accessToken = localStorage.getItem('accessToken');
+        let currentUser = null;
+        let socket = null;
+
+        // Check if user is logged in
+        if (!accessToken) {
+            window.location.href = '/';
+        }
+
+        // Initialize WebSocket connection
+        initializeWebSocket();
+
+        // Load user info and sessions on page load
+        loadUserInfo();
+        loadSessions();
+
+        function initializeWebSocket() {
+            socket = io(API_BASE, {
+                auth: {
+                    token: accessToken
+                }
+            });
+
+            socket.on('connect', () => {
+                console.log('✅ WebSocket connected');
+                showNotification('Connected to real-time updates', 'success');
+            });
+
+            socket.on('disconnect', () => {
+                console.log('❌ WebSocket disconnected');
+            });
+
+            socket.on('connect_error', (error) => {
+                console.error('WebSocket connection error:', error);
+            });
+
+            // Listen for session events
+            socket.on('session:created', (data) => {
+                console.log('New session created:', data);
+                showNotification(`New session created: ${data.deviceName}`, 'info');
+                loadSessions(); // Reload sessions
+            });
+
+            socket.on('session:revoked', (data) => {
+                console.log('Session revoked:', data);
+                showNotification('A session was revoked', 'warning');
+                loadSessions(); // Reload sessions
+            });
+
+            socket.on('token:refreshed', (data) => {
+                console.log('Token refreshed:', data);
+            });
+        }
+
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        async function loadUserInfo() {
+            try {
+                const response = await fetch(`${API_BASE}/auth/me`, {
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    currentUser = data.user;
+                    displayUserInfo(data.user);
+                } else {
+                    localStorage.removeItem('accessToken');
+                    window.location.href = '/';
+                }
+            } catch (error) {
+                console.error('Error loading user info:', error);
+            }
+        }
+
+        function displayUserInfo(user) {
+            document.getElementById('userInfo').style.display = 'flex';
+            document.getElementById('userAvatar').textContent = user.name?.charAt(0).toUpperCase() || 'U';
+            document.getElementById('userName').textContent = user.name || 'Unknown User';
+            document.getElementById('userEmail').textContent = user.email || '';
+        }
+
+        async function loadSessions() {
+            const content = document.getElementById('content');
+            content.innerHTML = '<div class="loading"><div class="spinner"></div><p>Loading your sessions...</p></div>';
+
+            try {
+                const response = await fetch(`${API_BASE}/sessions`, {
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to load sessions');
+                }
+
+                const data = await response.json();
+                displaySessions(data.sessions);
+            } catch (error) {
+                content.innerHTML = `<div class="error">❌ Error loading sessions: ${error.message}</div>`;
+            }
+        }
+
+        function displaySessions(sessions) {
+            const content = document.getElementById('content');
+
+            if (sessions.length === 0) {
+                content.innerHTML = `
+                    <div class="empty-state">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <h3>No active sessions</h3>
+                        <p>You don't have any active sessions.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const sessionsHTML = sessions.map(session => {
+                const deviceIcon = getDeviceIcon(session.deviceName);
+                const createdDate = new Date(session.createdAt).toLocaleString();
+                const lastActive = new Date(session.lastActivityAt).toLocaleString();
+
+                return `
+                    <div class="session-card ${session.isCurrent ? 'current' : ''}">
+                        ${session.isCurrent ? '<div class="current-badge">Current Device</div>' : ''}
+                        
+                        <div class="session-header">
+                            <div class="device-icon">${deviceIcon}</div>
+                            <div class="session-info">
+                                <h3>${session.deviceName || 'Unknown Device'}</h3>
+                                
+                                <div class="session-meta">
+                                    <div class="meta-item">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                        </svg>
+                                        ${session.ipAddress || 'Unknown IP'}
+                                    </div>
+                                    <div class="meta-item">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                        Created: ${createdDate}
+                                    </div>
+                                    <div class="meta-item">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                        </svg>
+                                        Last active: ${lastActive}
+                                    </div>
+                                </div>
+
+                                ${!session.isCurrent ? `
+                                    <button class="btn btn-danger" style="margin-top: 12px;" onclick="revokeSession('${session.id}')">
+                                        🗑️ Revoke This Session
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            content.innerHTML = `<div class="sessions-container">${sessionsHTML}</div>`;
+        }
+
+        function getDeviceIcon(deviceName) {
+            if (!deviceName) return '💻';
+            const name = deviceName.toLowerCase();
+            if (name.includes('iphone') || name.includes('ipad')) return '📱';
+            if (name.includes('android')) return '📱';
+            if (name.includes('mobile')) return '📱';
+            if (name.includes('tablet')) return '📱';
+            if (name.includes('windows')) return '🖥️';
+            if (name.includes('mac')) return '💻';
+            if (name.includes('linux')) return '🐧';
+            return '💻';
+        }
+
+        async function revokeSession(sessionId) {
+            if (!confirm('Are you sure you want to revoke this session?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/sessions/${sessionId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                if (response.ok) {
+                    showNotification('Session revoked successfully', 'success');
+                    loadSessions();
+                } else {
+                    throw new Error('Failed to revoke session');
+                }
+            } catch (error) {
+                showNotification('Error revoking session: ' + error.message, 'warning');
+            }
+        }
+
+        async function revokeOtherSessions() {
+            if (!confirm('Are you sure you want to revoke all other sessions? You will remain logged in on this device.')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/sessions/others/revoke`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    showNotification(`Successfully revoked ${data.revokedCount} session(s)`, 'success');
+                    loadSessions();
+                } else {
+                    throw new Error('Failed to revoke sessions');
+                }
+            } catch (error) {
+                showNotification('Error revoking sessions: ' + error.message, 'warning');
+            }
+        }
+
+        async function logout() {
+            if (!confirm('Are you sure you want to logout from this device?')) {
+                return;
+            }
+
+            try {
+                await fetch(`${API_BASE}/auth/logout`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                if (socket) socket.disconnect();
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/';
+            } catch (error) {
+                console.error('Logout error:', error);
+                if (socket) socket.disconnect();
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/';
+            }
+        }
+    </script>
+</body>
+
+</html>

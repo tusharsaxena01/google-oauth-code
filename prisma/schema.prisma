@@ -32,12 +32,19 @@ model QRSession {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
-  tokenHash String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  revoked   Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  sessionId  String?
+  session    Session?  @relation(fields: [sessionId], references: [id])
+  revoked    Boolean   @default(false)
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
 }
 
 enum QRStatus {
@@ -47,30 +54,38 @@ enum QRStatus {
 }
 
 model Session {
-  id        String    @id @default(uuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id])
-  userAgent String?
-  ipAddress String?
-  isActive  Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  revokedAt DateTime?
+  id                String         @id @default(uuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id])
+  userAgent         String?
+  ipAddress         String?
+  deviceFingerprint String?
+  deviceName        String?
+  isActive          Boolean        @default(true)
+  lastActivityAt    DateTime       @default(now())
+  createdAt         DateTime       @default(now())
+  revokedAt         DateTime?
+  refreshTokens     RefreshToken[]
 
   @@index([userId])
+  @@index([deviceFingerprint])
 }
 
 model DeviceAuthorization {
-  id         String  @id @default(uuid())
-  deviceCode String  @unique
-  userCode   String  @unique
-  userId     String?
-  user       User?   @relation(fields: [userId], references: [id])
+  id           String   @id @default(uuid())
+  deviceCode   String   @unique
+  userCode     String   @unique
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  status       DeviceAuthStatus @default(PENDING)
+  expiresAt    DateTime
+  interval     Int      @default(5)
+  pollingCount Int      @default(0)
+  lastPolledAt DateTime?
+  createdAt    DateTime @default(now())
 
-  status    DeviceAuthStatus @default(PENDING)
-  expiresAt DateTime
-  interval  Int              @default(5)
-
-  createdAt DateTime @default(now())
+  @@index([deviceCode])
+  @@index([userCode])
 }
 
 enum DeviceAuthStatus {

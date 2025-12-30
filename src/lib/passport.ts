@@ -35,7 +35,7 @@ passport.use(
 
                 return done(null, user);
             } catch (err) {
-                return done(err as any, null);
+                return done(err as any, false);
             }
         }
     )

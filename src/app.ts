@@ -5,6 +5,7 @@ import passport from "./lib/passport.js";
 import authRouter from "./routes/auth.js";
 import oAuthRouter from './routes/oauth.js';
 import deviceRouter from './routes/device.js';
+import sessionRouter from './routes/session.js';
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.use(
 app.use(express.static("public"));
 app.use(deviceRouter);
 app.use('/oauth', oAuthRouter);
+app.use('/sessions', sessionRouter);
 
 app.use("/auth", authRouter);
 app.use(passport.initialize());

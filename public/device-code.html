@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Device Code Login - QR Auth</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f8f9fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 40px auto;
+        }
+
+        .card {
+            background: white;
+            padding: 32px;
+            border-radius: 8px;
+            border: 1px solid #e1e4e8;
+        }
+
+        .logo {
+            font-size: 48px;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            color: #24292e;
+            font-size: 24px;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        p {
+            color: #586069;
+            margin-bottom: 24px;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .code-display {
+            background: #f6f8fa;
+            padding: 24px;
+            border-radius: 6px;
+            margin: 24px 0;
+            text-align: center;
+            border: 2px solid #0366d6;
+        }
+
+        .code-display .label {
+            color: #586069;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .code-display .code {
+            font-size: 36px;
+            font-weight: bold;
+            letter-spacing: 8px;
+            color: #0366d6;
+            font-family: 'Courier New', monospace;
+        }
+
+        .countdown {
+            text-align: center;
+            color: #586069;
+            font-size: 14px;
+            margin-bottom: 24px;
+        }
+
+        .countdown .time {
+            font-weight: 600;
+            color: #24292e;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background: #0366d6;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0256c7;
+        }
+
+        .btn-secondary {
+            background: #fafbfc;
+            color: #24292e;
+            border: 1px solid #e1e4e8;
+            margin-top: 12px;
+        }
+
+        .btn-secondary:hover {
+            background: #f3f4f6;
+        }
+
+        .instructions {
+            background: #fff8e1;
+            border: 1px solid #ffd54f;
+            border-radius: 6px;
+            padding: 16px;
+            margin-bottom: 24px;
+        }
+
+        .instructions h3 {
+            color: #f57c00;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .instructions ol {
+            margin-left: 20px;
+            color: #424242;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .instructions li {
+            margin-bottom: 4px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px 20px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #e1e4e8;
+            border-top-color: #0366d6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        @media (max-width: 480px) {
+            .card {
+                padding: 24px;
+            }
+
+            .code-display .code {
+                font-size: 28px;
+                letter-spacing: 4px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="card">
+            <div id="content">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Generating device code...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000';
+        let deviceCode = null;
+        let expiresAt = null;
+        let pollInterval = null;
+        let countdownInterval = null;
+
+        // Generate device code on page load
+        generateDeviceCode();
+
+        async function generateDeviceCode() {
+            try {
+                const response = await fetch(`${API_BASE}/oauth/device/code`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+
+                deviceCode = data.device_code;
+                const userCode = data.user_code;
+                const expiresIn = data.expires_in;
+                expiresAt = Date.now() + (expiresIn * 1000);
+
+                displayDeviceCode(userCode, expiresIn);
+                startPolling();
+                startCountdown();
+            } catch (error) {
+                document.getElementById('content').innerHTML = `
+                    <div class="logo">❌</div>
+                    <h1>Error</h1>
+                    <p style="color: #d73a49;">Failed to generate device code</p>
+                    <button class="btn btn-primary" onclick="location.reload()">Try Again</button>
+                `;
+            }
+        }
+
+        function displayDeviceCode(userCode, expiresIn) {
+            document.getElementById('content').innerHTML = `
+                <div class="logo">📱</div>
+                <h1>Device Login</h1>
+                <p>Enter this code on your mobile device</p>
+
+                <div class="instructions">
+                    <h3>📋 How to use:</h3>
+                    <ol>
+                        <li>Open <strong>${API_BASE}/device</strong> on your mobile</li>
+                        <li>Enter the code shown below</li>
+                        <li>Sign in with Google</li>
+                    </ol>
+                </div>
+
+                <div class="code-display">
+                    <div class="label">Your Code:</div>
+                    <div class="code">${userCode}</div>
+                </div>
+
+                <div class="countdown">
+                    Code expires in: <span class="time" id="countdown">${Math.floor(expiresIn / 60)}:${String(expiresIn % 60).padStart(2, '0')}</span>
+                </div>
+
+                <button class="btn btn-primary" onclick="window.open('${API_BASE}/device?user_code=${userCode}', '_blank')">
+                    Open on This Device
+                </button>
+                <button class="btn btn-secondary" onclick="location.reload()">
+                    Generate New Code
+                </button>
+            `;
+        }
+
+        function startCountdown() {
+            if (countdownInterval) clearInterval(countdownInterval);
+
+            countdownInterval = setInterval(() => {
+                const remaining = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+                const minutes = Math.floor(remaining / 60);
+                const seconds = remaining % 60;
+
+                const countdownEl = document.getElementById('countdown');
+                if (countdownEl) {
+                    countdownEl.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`;
+                }
+
+                if (remaining <= 0) {
+                    clearInterval(countdownInterval);
+                    clearInterval(pollInterval);
+                    document.getElementById('content').innerHTML = `
+                        <div class="logo">⏰</div>
+                        <h1>Code Expired</h1>
+                        <p>Your device code has expired</p>
+                        <button class="btn btn-primary" onclick="location.reload()">Generate New Code</button>
+                    `;
+                }
+            }, 1000);
+        }
+
+        function startPolling() {
+            if (pollInterval) clearInterval(pollInterval);
+
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`${API_BASE}/oauth/token`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ device_code: deviceCode })
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok && data.access_token) {
+                        clearInterval(pollInterval);
+                        clearInterval(countdownInterval);
+
+                        // Store tokens
+                        localStorage.setItem('accessToken', data.access_token);
+                        if (data.refresh_token) {
+                            localStorage.setItem('refreshToken', data.refresh_token);
+                        }
+
+                        // Show success
+                        document.getElementById('content').innerHTML = `
+                            <div class="logo">✅</div>
+                            <h1>Login Successful!</h1>
+                            <p>Redirecting to your sessions...</p>
+                        `;
+
+                        setTimeout(() => {
+                            window.location.href = '/sessions.html';
+                        }, 1500);
+                    } else if (data.error === 'expired_token') {
+                        clearInterval(pollInterval);
+                        clearInterval(countdownInterval);
+                    }
+                } catch (error) {
+                    console.error('Polling error:', error);
+                }
+            }, 5000); // Poll every 5 seconds
+        }
+
+        // Check if already logged in
+        if (localStorage.getItem('accessToken')) {
+            window.location.href = '/sessions.html';
+        }
+    </script>
+</body>
+
+</html>

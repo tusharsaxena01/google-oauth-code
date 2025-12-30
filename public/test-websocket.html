@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Session Monitor</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .event {
+            background: #e7f3ff;
+            padding: 10px;
+            margin: 10px 0;
+            border-left: 4px solid #2196F3;
+            border-radius: 4px;
+        }
+        .event-time {
+            color: #666;
+            font-size: 0.9em;
+        }
+        input {
+            padding: 10px;
+            width: 100%;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background: #2196F3;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #1976D2;
+        }
+        #events {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 WebSocket Session Monitor</h1>
+        
+        <div>
+            <input type="text" id="accessToken" placeholder="Enter your access token">
+            <button onclick="connect()">Connect</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+
+        <div id="status" class="status disconnected">
+            Status: Disconnected
+        </div>
+
+        <h2>Events</h2>
+        <div id="events"></div>
+    </div>
+
+    <script>
+        let socket = null;
+
+        function connect() {
+            const token = document.getElementById('accessToken').value;
+            if (!token) {
+                alert('Please enter an access token');
+                return;
+            }
+
+            socket = io('http://localhost:3000', {
+                auth: {
+                    token: token
+                }
+            });
+
+            socket.on('connect', () => {
+                updateStatus('Connected', true);
+                addEvent('Connected to WebSocket server', 'success');
+            });
+
+            socket.on('disconnect', () => {
+                updateStatus('Disconnected', false);
+                addEvent('Disconnected from WebSocket server', 'error');
+            });
+
+            socket.on('connect_error', (error) => {
+                updateStatus('Connection Error', false);
+                addEvent(`Connection error: ${error.message}`, 'error');
+            });
+
+            // Session events
+            socket.on('session:created', (data) => {
+                addEvent(`New session created: ${data.deviceName}`, 'info', data);
+            });
+
+            socket.on('session:revoked', (data) => {
+                addEvent(`Session revoked: ${data.sessionId}`, 'warning', data);
+            });
+
+            socket.on('session:activity', (data) => {
+                addEvent(`Session activity detected`, 'info', data);
+            });
+
+            socket.on('device:expired', (data) => {
+                addEvent(`Device authorization expired`, 'warning', data);
+            });
+
+            socket.on('token:refreshed', (data) => {
+                addEvent(`Token refreshed for session: ${data.sessionId}`, 'info', data);
+            });
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+        }
+
+        function updateStatus(message, isConnected) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = `Status: ${message}`;
+            statusEl.className = `status ${isConnected ? 'connected' : 'disconnected'}`;
+        }
+
+        function addEvent(message, type, data = null) {
+            const eventsEl = document.getElementById('events');
+            const eventEl = document.createElement('div');
+            eventEl.className = 'event';
+            
+            const time = new Date().toLocaleTimeString();
+            let html = `<div class="event-time">${time}</div><div>${message}</div>`;
+            
+            if (data) {
+                html += `<pre style="margin-top: 10px; font-size: 0.9em;">${JSON.stringify(data, null, 2)}</pre>`;
+            }
+            
+            eventEl.innerHTML = html;
+            eventsEl.insertBefore(eventEl, eventsEl.firstChild);
+        }
+    </script>
+</body>
+</html>
